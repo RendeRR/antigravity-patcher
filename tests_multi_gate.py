@@ -23,16 +23,19 @@ CLI64 = (b"\x48\x85\xc9\x0f\x84\x11\x11\x11\x11\x80\x79\x08\x00\x0f\x85\x22\x22\
          b"\x48\x89\xc8\x90\xe8\x33\x33\x33\x33\x48\x89\x84\x24\xe0\x00\x00\x00"
          b"\x48\x89\x9c\x24\xe8\x00\x00\x00\x48\x89\x8c\x24\xf0\x00\x00\x00")
 HUB64 = b"\x80\x78\x08\x00\x74\x10\x48\x8b\x54\x24\x70\x48\x89\x50\x60"
+# Manager 2.38.0 / agy 1.5.22 --hub x64: same gate, the token is attached
+# from [rsp+0x78] instead of [rsp+0x70].
+HUB64_78 = b"\x80\x78\x08\x00\x74\x3e\x48\x8b\x54\x24\x78\x48\x89\x50\x60"
 CLIARM_CTX = struct.pack("<II", 0xB5000021, 0xB4000040)
 CLIARM = (b"\x02\x20\x40\x39\x02\xaa\x05\x37\xbb\xbb\xbb\x95"
           b"\xe0\x87\x0e\xa9\xe2\x8f\x0f\xa9\xe4\x97\x10\xa9\xe6\x9f\x11\xa9")
 HUBARM = b"\x03\x20\x40\x39\x03\xaa\x05\x36\xe3\x13\x48\xa9\x03\x10\x06\xa9"
 
 
-def build_pe(path):
+def build_pe(path, hub=HUB64):
     code = bytearray(b"\x90" * 512)
     code[0x40:0x40 + len(CLI64)] = CLI64
-    code[0x100:0x100 + len(HUB64)] = HUB64
+    code[0x100:0x100 + len(hub)] = hub
     hdr = bytearray(0x200)
     hdr[0:2] = b"MZ"
     struct.pack_into("<I", hdr, 0x3C, 0x80)
@@ -110,6 +113,22 @@ def lifecycle(path, cli_off, hub_off, cli_fix, hub_fix):
     os.unlink(path + ap.BAK)
 
 
+def manager_lifecycle(path, fix_off, fix):
+    """Manager/hub x64 gate: pick the right layout, patch, verify, restore."""
+    orig = open(path, "rb").read()
+    st = lambda: ap.gate_status(path, ap.MANAGER_GATE)[0]
+    assert st() == "unpatched", st()
+    assert ap.gate_patch(path, ap.MANAGER_GATE, "manager-test"), "patch failed"
+    data = open(path, "rb").read()
+    assert data[fix_off:fix_off + len(fix)] == fix, "manager gate not written"
+    assert st() == "patched", st()
+    assert open(path + ap.BAK, "rb").read() == orig, "backup is not pristine"
+    assert ap.restore_file(path, lambda p: ap.gate_status(p, ap.MANAGER_GATE))
+    assert open(path, "rb").read() == orig, "restore mismatch"
+    assert st() == "unpatched", st()
+    os.unlink(path + ap.BAK)
+
+
 def main():
     tmp = tempfile.mkdtemp(prefix="agy-multi-")
     try:
@@ -118,6 +137,14 @@ def main():
         lifecycle(pe, cli_off, hub_off,
                   ap.CLI_GATE_X64.fix, ap.MANAGER_GATE_X64.fix)
         print("PE x64: full patch / restore / partial upgrade OK")
+
+        for label, hub, gate in (("rsp+0x70", HUB64, ap.MANAGER_GATE_X64),
+                                 ("rsp+0x78", HUB64_78, ap.MANAGER_GATE_X64_78)):
+            mgr = os.path.join(tmp, "language_server-%s.exe" % label.replace("+", "_"))
+            build_pe(mgr, hub=hub)
+            manager_lifecycle(mgr, 0x200 + 0x100, gate.fix)
+            print("Manager x64 gate (%s): patch / restore OK" % label)
+
         mo = os.path.join(tmp, "agy")
         cli_off, hub_off = build_macho(mo)
         lifecycle(mo, cli_off, hub_off,
