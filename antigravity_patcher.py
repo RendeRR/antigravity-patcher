@@ -419,7 +419,23 @@ CLI_GATE_X64 = Gate(
     rb"\x48\x85\xc9\x0f\x84....\x48\x85\xc9\x90\x0f\x85....\x48\x89\xc8\xe8...."
     rb"\x48\x8b\x0c\x24\x48\x89\x8c\x24\xa8\x00\x00\x00"
     rb"\x48\x8b\x4c\x24\x08\x48\x89\x4c\x24\x60",
-    b"\x48\x85\xc9\x90", offset=9, desc="eligibility screen off (x64)", arch="x64")
+    b"\x48\x85\xc9\x90", offset=9, desc="eligibility screen off (x64, agy 1.5.29)",
+    arch="x64")
+
+# CLI eligibility screen, agy 1.4.0 x64 handleAuthResult: same gate and
+# patch as 1.5.29 above, older stack layout (results copied to
+# +0xe0/+0xe8/+0xf0, nop after mov rax,rcx). Kept alongside the 1.5.29
+# signature so older agy builds stay patchable; the two patterns never
+# match the same binary, so MultiGate still resolves exactly one.
+CLI_GATE_X64_140 = Gate(
+    rb"\x48\x85\xc9\x0f\x84....\x80\x79\x08\x00\x0f\x85....\x48\x89\xc8\x90"
+    rb"\xe8....\x48\x89\x84\x24\xe0\x00\x00\x00"
+    rb"\x48\x89\x9c\x24\xe8\x00\x00\x00\x48\x89\x8c\x24\xf0\x00\x00\x00",
+    rb"\x48\x85\xc9\x0f\x84....\x48\x85\xc9\x90\x0f\x85....\x48\x89\xc8\x90"
+    rb"\xe8....\x48\x89\x84\x24\xe0\x00\x00\x00"
+    rb"\x48\x89\x9c\x24\xe8\x00\x00\x00\x48\x89\x8c\x24\xf0\x00\x00\x00",
+    b"\x48\x85\xc9\x90", offset=9, desc="eligibility screen off (x64, agy 1.4.0)",
+    arch="x64")
 
 
 def _cli_arm64_context(data, match, start, end):
@@ -441,7 +457,8 @@ CLI_GATE_ARM64 = Gate(
     b"\x22\x00\x80\x52", desc="eligibility screen off (arm64)",
     arch="arm64", accept=_cli_arm64_context)
 
-CLI_GATE = MultiGate(CLI_GATE_X64, CLI_GATE_ARM64, desc="eligibility screen off")
+CLI_GATE = MultiGate(CLI_GATE_X64, CLI_GATE_X64_140, CLI_GATE_ARM64,
+                     desc="eligibility screen off")
 
 # Manager / hub auth result, 2.19.1 x64: force hasValidAuth.
 # cmp byte[rax+8],0 ; je ; mov rdx,[rsp+0x70] ; mov [rax+0x60],rdx
