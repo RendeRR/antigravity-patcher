@@ -108,3 +108,47 @@ SHA-256 исходный) и PE-фикстуры agy (оба гейта) — б�
 
 - Цели `cli` (standalone) и `manager` на реальном железе: их гейты прогнаны
   на фикстурах и байт-в-байт совпадают с апстримом, живого прогона не было.
+
+## IDE 2.10.0 / agy 1.5.30+ arm64 (добавлено 2026-12-18)
+
+Репорт с Mac (Apple Silicon, Darwin arm64 25.2.0): IDE 2.10.0
+(commit e712547946e22d9e25f4b8d2c262da5f6862ac8b, Language Server CL
+1036620296), `patch` падает дважды — префлайт Library Validation без
+флага `--macos-disable-library-validation` (IDE при этом `unpatched`,
+т.е. гейт `main.js` в 2.10.0 по-прежнему находится ровно один раз) и
+`~/.gemini/bin/agy` в состоянии `unknown` («no gate signature matched»).
+
+Проверка на официальных mac-arm64 билдах `agy` из релизов
+google-antigravity/antigravity-cli (архив `agy_cli_mac_arm64.tar.gz`,
+бинарник внутри называется `antigravity`):
+
+| agy | SHA-256 бинарника | старые сигнатуры | новые сигнатуры |
+|---|---|---|---|
+| 1.5.24 | `2a55687111c4328a8bcc21357c89f830f4af594a7e69925024f2b0fe7538c0f9` | оба гейта находятся | не совпадают |
+| 1.5.30 | `7cd27f5a70f4ac8987f71f63bd46cea9be4eb02eb7782495dce665c7b37adc11` | ни один гейт не находится | оба гейта, ровно по одному совпадению |
+| 1.6.0 | `9889c696113f356c7e76061a569c38a992d375c55b611a27b4081a3f8ca74a4f` | ни один гейт не находится | оба гейта, ровно по одному совпадению |
+
+Новые раскладки найдены по Go pclntab (`__lrodata_gopcln`) и дизассемблеру:
+
+- CLI, `handleAuthResult.func1`: `cbnz x1` / `cbz x0` (контекст прежний),
+  `ldrb w2,[x0,#8]`; `tbnz w2,#0,eligible`; `bl IneligibilityFromResult`;
+  далее `str x0,[sp,#imm]`; `str x1,[sp,#0x58]`; `mov x0,#0x10` вместо
+  старых `stp`-сейвов. Патч прежний: `mov w2,#1`. Смещения: 1.5.30 —
+  `0x3259e58`, 1.6.0 — `0x34fa0c4`.
+- Hub, `PersonalAuthValidator.Validate`: `ldrb w4,[x3,#8]`;
+  `tbz w4,#0,skip`; `ldp x4,x5,[sp,#imm]`; `stp x4,x5,[x3,#0x60]`.
+  Патч: `mov w4,#1`; `strb w4,[x3,#8]` (форсит `hasValidAuth=true` и
+  проваливается в прикрепление токена, как старая раскладка). Смещения:
+  1.5.30 — `0x2992ddc`, 1.6.0 — `0x2b978c8`.
+
+Сквозной тест на копиях всех трёх бинарников: `status` → `unpatched`,
+`patch agy` → оба гейта, `status` → `patched`, `restore agy` → SHA-256
+исходный байт-в-байт. Дизассемблер пропатченных мест 1.6.0 подтверждает
+семантику (`mov w2,#1` перед `tbnz`; `mov w4,#1` / `strb w4,[x3,#8]`
+перед `ldp`/`stp` токена). Фикстуры новых раскладок добавлены в
+`tests_multi_gate.py`; все три тест-файла проходят.
+
+Не проверено: живой прогон на Mac с IDE 2.10.0 (патч `ide` с флагом
+Library Validation + `agy` + запуск и вход) и цель `manager` с новой
+arm64-раскладкой на реальном `language_server` — сигнатура включена в
+`MANAGER_GATE` по тому же коду валидатора, что и hub.

@@ -457,8 +457,24 @@ CLI_GATE_ARM64 = Gate(
     b"\x22\x00\x80\x52", desc="eligibility screen off (arm64)",
     arch="arm64", accept=_cli_arm64_context)
 
+# CLI arm64, agy 1.5.30 / 1.6.0 handleAuthResult.func1: same gate and
+# patch as the 1.4.0 layout above (ldrb w2,[x0,#8] ; tbnz w2,#0,eligible ;
+# bl IneligibilityFromResult), but the result string is now saved with
+# str x0,[sp,#imm] ; str x1,[sp,#0x58] ; mov x0,#0x10 instead of the old
+# stp register saves. Verified on the official mac-arm64 builds of
+# 1.5.30 and 1.6.0 (exactly one match each; the 1.4.0 pattern matches
+# neither, and this pattern does not match 1.5.24, which still uses the
+# old layout). The cbnz x1 / cbz x0 context check is unchanged.
+CLI_GATE_ARM64_1530 = Gate(
+    rb"\x02\x20\x40\x39[\x02\x22\x42\x62\x82\xa2\xc2\xe2].[\x00-\x07]\x37"
+    rb"...[\x94-\x97]\xe0.\x00\xf9\xe1\x2f\x00\xf9\xe0\x03\x7c\xb2",
+    rb"\x22\x00\x80\x52[\x02\x22\x42\x62\x82\xa2\xc2\xe2].[\x00-\x07]\x37"
+    rb"...[\x94-\x97]\xe0.\x00\xf9\xe1\x2f\x00\xf9\xe0\x03\x7c\xb2",
+    b"\x22\x00\x80\x52", desc="eligibility screen off (arm64, agy 1.5.30+)",
+    arch="arm64", accept=_cli_arm64_context)
+
 CLI_GATE = MultiGate(CLI_GATE_X64, CLI_GATE_X64_140, CLI_GATE_ARM64,
-                     desc="eligibility screen off")
+                     CLI_GATE_ARM64_1530, desc="eligibility screen off")
 
 # Manager / hub auth result, 2.19.1 x64: force hasValidAuth.
 # cmp byte[rax+8],0 ; je ; mov rdx,[rsp+0x70] ; mov [rax+0x60],rdx
@@ -487,8 +503,24 @@ MANAGER_GATE_ARM64 = Gate(
     b"\x23\x00\x80\x52\x03\x20\x00\x39", desc="hasValidAuth=true (arm64)",
     arch="arm64")
 
+# Hub arm64, agy 1.5.30 / 1.6.0 PersonalAuthValidator.Validate: the
+# AuthResult pointer moved to x3 and the check is ldrb w4,[x3,#8] ;
+# tbz w4,#0,skip ; ldp x4,x5,[sp,#imm] ; stp x4,x5,[x3,#0x60] (the token
+# pair is attached at +0x60, as in the x64 layout). Same patch idea as
+# the 2.19.1 gate above: mov w4,#1 ; strb w4,[x3,#8] forces
+# hasValidAuth=true and falls through to the token attach. Verified on
+# the official mac-arm64 builds of 1.5.30 and 1.6.0 (exactly one match
+# each; does not match 1.5.24, which still uses the old layout).
+MANAGER_GATE_ARM64_X3 = Gate(
+    rb"\x64\x20\x40\x39[\x04\x24\x44\x64\x84\xa4\xc4\xe4].[\x00-\x07]\x36"
+    rb"\xe4[\x17\x37\x57\x77\x97\xb7\xd7\xf7][\x48-\x4f]\xa9\x64\x14\x06\xa9",
+    rb"\x24\x00\x80\x52\x64\x20\x00\x39"
+    rb"\xe4[\x17\x37\x57\x77\x97\xb7\xd7\xf7][\x48-\x4f]\xa9\x64\x14\x06\xa9",
+    b"\x24\x00\x80\x52\x64\x20\x00\x39",
+    desc="hasValidAuth=true (arm64, agy 1.5.30+)", arch="arm64")
+
 MANAGER_GATE = MultiGate(MANAGER_GATE_X64, MANAGER_GATE_X64_78, MANAGER_GATE_ARM64,
-                         desc="hasValidAuth=true")
+                         MANAGER_GATE_ARM64_X3, desc="hasValidAuth=true")
 
 # The agy binary in ~/.gemini/bin is two things at once: the standalone
 # CLI (its own eligibility-screen gate, handleAuthResult) and the IDE
@@ -504,7 +536,7 @@ MANAGER_GATE = MultiGate(MANAGER_GATE_X64, MANAGER_GATE_X64_78, MANAGER_GATE_ARM
 # ships its extension target as x64-only, so on agy/ARM64 this gate is
 # same-code-inferred rather than upstream-verified for agy itself.
 HUB_GATE = MultiGate(MANAGER_GATE_X64, MANAGER_GATE_X64_78, MANAGER_GATE_ARM64,
-                     desc="hub hasValidAuth=true")
+                     MANAGER_GATE_ARM64_X3, desc="hub hasValidAuth=true")
 AGY_GATES = (CLI_GATE, HUB_GATE)
 
 

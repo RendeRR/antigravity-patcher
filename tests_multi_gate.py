@@ -35,6 +35,13 @@ CLIARM_CTX = struct.pack("<II", 0xB5000021, 0xB4000040)
 CLIARM = (b"\x02\x20\x40\x39\x02\xaa\x05\x37\xbb\xbb\xbb\x95"
           b"\xe0\x87\x0e\xa9\xe2\x8f\x0f\xa9\xe4\x97\x10\xa9\xe6\x9f\x11\xa9")
 HUBARM = b"\x03\x20\x40\x39\x03\xaa\x05\x36\xe3\x13\x48\xa9\x03\x10\x06\xa9"
+# agy 1.5.30 / 1.6.0 arm64 layouts: CLI result saved via str/str/mov
+# instead of stp saves; hub AuthResult in x3, check in w4, token pair
+# attached at +0x60. Byte patterns copied from the official mac-arm64
+# builds (1.5.30); 1.5.24 still uses the old layouts above.
+CLIARM_1530 = (b"\x02\x20\x40\x39\x62\x0b\x00\x37\x38\xcc\xfe\x97"
+               b"\xe0\x53\x00\xf9\xe1\x2f\x00\xf9\xe0\x03\x7c\xb2")
+HUBARM_X3 = b"\x64\x20\x40\x39\xa4\x01\x00\x36\xe4\x17\x4a\xa9\x64\x14\x06\xa9"
 
 
 def build_pe(path, hub=HUB64, cli=CLI64):
@@ -55,12 +62,12 @@ def build_pe(path, hub=HUB64, cli=CLI64):
     return 0x200 + 0x40 + 9, 0x200 + 0x100  # cli fix off, hub fix off
 
 
-def build_macho(path):
+def build_macho(path, cli=CLIARM, hub=HUBARM):
     code_off = 0x200
     code = bytearray(b"\x00" * 512)
     code[0x40:0x40 + 8] = CLIARM_CTX
-    code[0x48:0x48 + len(CLIARM)] = CLIARM
-    code[0x100:0x100 + len(HUBARM)] = HUBARM
+    code[0x48:0x48 + len(cli)] = cli
+    code[0x100:0x100 + len(hub)] = hub
     total = code_off + len(code)
     seg = bytearray()
     seg += struct.pack("<II", 0x19, 72 + 80)
@@ -161,6 +168,13 @@ def main():
         lifecycle(mo, cli_off, hub_off,
                   ap.CLI_GATE_ARM64.fix, ap.MANAGER_GATE_ARM64.fix)
         print("Mach-O arm64: full patch / restore / partial upgrade OK")
+
+        mo1530 = os.path.join(tmp, "agy-1.5.30")
+        cli_off, hub_off = build_macho(mo1530, cli=CLIARM_1530, hub=HUBARM_X3)
+        lifecycle(mo1530, cli_off, hub_off,
+                  ap.CLI_GATE_ARM64_1530.fix, ap.MANAGER_GATE_ARM64_X3.fix)
+        print("Mach-O arm64 (agy 1.5.30+ layouts): patch / restore / "
+              "partial upgrade OK")
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
     print("ALL MULTI-GATE TESTS PASSED")
