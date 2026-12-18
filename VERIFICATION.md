@@ -148,7 +148,10 @@ google-antigravity/antigravity-cli (архив `agy_cli_mac_arm64.tar.gz`,
 перед `ldp`/`stp` токена). Фикстуры новых раскладок добавлены в
 `tests_multi_gate.py`; все три тест-файла проходят.
 
-Не проверено: живой прогон на Mac с IDE 2.10.0 (патч `ide` с флагом
-Library Validation + `agy` + запуск и вход) и цель `manager` с новой
-arm64-раскладкой на реальном `language_server` — сигнатура включена в
-`MANAGER_GATE` по тому же коду валидатора, что и hub.
+Живой прогон на Mac (Apple Silicon, IDE 2.10.0) подтверждён
+пользователем 2026-12-19: патч `ide` + `agy` с флагом
+`--macos-disable-library-validation` применяется, IDE работает.
+
+Не проверено: цель `manager` с новой arm64-раскладкой на реальном
+`language_server` — сигнатура включена в `MANAGER_GATE` по тому же коду
+валидатора, что и hub.
