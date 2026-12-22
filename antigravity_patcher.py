@@ -438,6 +438,23 @@ CLI_GATE_X64_140 = Gate(
     arch="x64")
 
 
+# CLI eligibility screen, agy 1.5.32+ x64 handleAuthResult.func1: same
+# gate and patch as the 1.5.29 layout above, but the IneligibilityFromResult
+# result is now copied to [rsp+0xa0] instead of [rsp+0xa8]. Verified on the
+# official Windows x64 builds of 1.5.32, 1.6.0, 1.6.1 and 1.6.2 (exactly
+# one match each; the 1.5.29 pattern matches none of them, and this pattern does not
+# match 1.5.29/1.5.30/1.5.31, which still use the +0xa8 layout).
+CLI_GATE_X64_1532 = Gate(
+    rb"\x48\x85\xc9\x0f\x84....\x80\x79\x08\x00\x0f\x85....\x48\x89\xc8\xe8...."
+    rb"\x48\x8b\x0c\x24\x48\x89\x8c\x24\xa0\x00\x00\x00"
+    rb"\x48\x8b\x4c\x24\x08\x48\x89\x4c\x24\x60",
+    rb"\x48\x85\xc9\x0f\x84....\x48\x85\xc9\x90\x0f\x85....\x48\x89\xc8\xe8...."
+    rb"\x48\x8b\x0c\x24\x48\x89\x8c\x24\xa0\x00\x00\x00"
+    rb"\x48\x8b\x4c\x24\x08\x48\x89\x4c\x24\x60",
+    b"\x48\x85\xc9\x90", offset=9, desc="eligibility screen off (x64, agy 1.5.32+)",
+    arch="x64")
+
+
 def _cli_arm64_context(data, match, start, end):
     off = match.start()
     if off - 8 < start:
@@ -473,8 +490,9 @@ CLI_GATE_ARM64_1530 = Gate(
     b"\x22\x00\x80\x52", desc="eligibility screen off (arm64, agy 1.5.30+)",
     arch="arm64", accept=_cli_arm64_context)
 
-CLI_GATE = MultiGate(CLI_GATE_X64, CLI_GATE_X64_140, CLI_GATE_ARM64,
-                     CLI_GATE_ARM64_1530, desc="eligibility screen off")
+CLI_GATE = MultiGate(CLI_GATE_X64, CLI_GATE_X64_140, CLI_GATE_X64_1532,
+                     CLI_GATE_ARM64, CLI_GATE_ARM64_1530,
+                     desc="eligibility screen off")
 
 # Manager / hub auth result, 2.19.1 x64: force hasValidAuth.
 # cmp byte[rax+8],0 ; je ; mov rdx,[rsp+0x70] ; mov [rax+0x60],rdx
@@ -492,6 +510,19 @@ MANAGER_GATE_X64_78 = Gate(
     rb"\x80\x78\x08\x00\x74.\x48\x8b\x54\x24\x78\x48\x89\x50\x60",
     rb"\xc6\x40\x08\x01\x90\x90\x48\x8b\x54\x24\x78\x48\x89\x50\x60",
     b"\xc6\x40\x08\x01\x90\x90", desc="hasValidAuth=true (rsp+0x78)", arch="x64")
+
+# Hub x64, agy 1.5.30+ PersonalAuthValidator.Validate: same gate and patch
+# as the layouts above, but the token pair moved past the disp8 range, so it
+# is attached from [rsp+disp32] (mov rdx,[rsp+0x88..0x98] in the verified
+# builds) instead of [rsp+0x70]/[rsp+0x78]. The displacement low byte is the
+# only wildcard - it genuinely moves between builds (0x90 in 1.5.30, 0x88 in
+# 1.5.31/1.5.32/1.6.0, 0x98 in 1.6.1/1.6.2, official Windows x64 builds,
+# exactly one match each; does not match 1.5.29, which still uses [rsp+0x70]).
+MANAGER_GATE_X64_1530 = Gate(
+    rb"\x80\x78\x08\x00\x74.\x48\x8b\x94\x24.\x00\x00\x00\x48\x89\x50\x60",
+    rb"\xc6\x40\x08\x01\x90\x90\x48\x8b\x94\x24.\x00\x00\x00\x48\x89\x50\x60",
+    b"\xc6\x40\x08\x01\x90\x90", desc="hasValidAuth=true (x64, agy 1.5.30+)",
+    arch="x64")
 
 # Manager 2.19.1 Linux arm64: ldrb w3,[x0,#8] ; tbz w3,#0,skip
 #   -> mov w3,#1 ; strb w3,[x0,#8]
@@ -519,7 +550,8 @@ MANAGER_GATE_ARM64_X3 = Gate(
     b"\x24\x00\x80\x52\x64\x20\x00\x39",
     desc="hasValidAuth=true (arm64, agy 1.5.30+)", arch="arm64")
 
-MANAGER_GATE = MultiGate(MANAGER_GATE_X64, MANAGER_GATE_X64_78, MANAGER_GATE_ARM64,
+MANAGER_GATE = MultiGate(MANAGER_GATE_X64, MANAGER_GATE_X64_78,
+                         MANAGER_GATE_X64_1530, MANAGER_GATE_ARM64,
                          MANAGER_GATE_ARM64_X3, desc="hasValidAuth=true")
 
 # The agy binary in ~/.gemini/bin is two things at once: the standalone
@@ -535,7 +567,8 @@ MANAGER_GATE = MultiGate(MANAGER_GATE_X64, MANAGER_GATE_X64_78, MANAGER_GATE_ARM
 # the Manager's arm64 language_server - the same validator code; upstream
 # ships its extension target as x64-only, so on agy/ARM64 this gate is
 # same-code-inferred rather than upstream-verified for agy itself.
-HUB_GATE = MultiGate(MANAGER_GATE_X64, MANAGER_GATE_X64_78, MANAGER_GATE_ARM64,
+HUB_GATE = MultiGate(MANAGER_GATE_X64, MANAGER_GATE_X64_78,
+                     MANAGER_GATE_X64_1530, MANAGER_GATE_ARM64,
                      MANAGER_GATE_ARM64_X3, desc="hub hasValidAuth=true")
 AGY_GATES = (CLI_GATE, HUB_GATE)
 
