@@ -152,6 +152,16 @@ google-antigravity/antigravity-cli (архив `agy_cli_mac_arm64.tar.gz`,
 пользователем 2026-12-19: патч `ide` + `agy` с флагом
 `--macos-disable-library-validation` применяется, IDE работает.
 
+Дополнение 2026-12-22: те же arm64-сигнатуры проверены на официальных
+mac-arm64 билдах `agy` 1.6.1 (SHA-256
+`dac8e7543ff4327494157505beac2f0ceb9f4f36c8a2040a7508da451c3c202f`,
+гейты @ `0x359a9a4` / `0x2c294b4`) и 1.6.2 (SHA-256
+`9c31842f91de3cdf2ea6569debb2d22784ba75cefe0d7fc010c1153be94e2acd`,
+гейты @ `0x35fbed4` / `0x2c6c754`): ровно одно совпадение каждого гейта,
+сквозной `status` → `patch` → `patched` → `restore` на копиях вернул
+исходный SHA-256 байт-в-байт. Живой запуск на Mac с agy 1.6.1/1.6.2 не
+проверялся.
+
 Не проверено: цель `manager` с новой arm64-раскладкой на реальном
 `language_server` — сигнатура включена в `MANAGER_GATE` по тому же коду
 валидатора, что и hub.
