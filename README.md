@@ -3,10 +3,8 @@
 Патчер для Google Antigravity: нейтрализует **локальные** проверки доступности
 (eligibility), из-за которых клиенты показывают "not available in your location".
 Написан на базе [QNIX-Dev/eligibility-antigravity-patcher](https://github.com/QNIX-Dev/eligibility-antigravity-patcher) (MIT),
-с проверенной поддержкой **Antigravity IDE 2.6.0, 2.9.0 и 2.10.0**, arm64-гейтами
-`agy` **1.5.30+** (проверено до 1.6.3) и x64-гейтами `agy` **1.5.30+ / 1.5.32+**
-(проверено до 1.6.3)
-(см. «IDE 2.10.0 / agy 1.5.30+» ниже).
+с проверенной поддержкой **Antigravity IDE 2.6.0, 2.9.0 и 2.10.0** и гейтами
+`agy` обеих архитектур (см. «Проверенные версии» ниже).
 
 > Патч меняет только локальную логику клиентов. Он **не** создаёт серверных прав,
 > не обходит серверную авторизацию и не открывает платные функции: доступность
@@ -19,74 +17,33 @@
 | Цель | Файл | Что меняется |
 |---|---|---|
 | `ide` | `resources/app/out/main.js` в папке IDE | Auth-гейт: `resetIsTierGCPTos(),this.<svc>.isGoogleInternal` → `resetIsTierGCPTos(),true` |
-| `agy` | `~/.gemini/bin/agy[.exe]` | Бинарные гейты Go-бэкенда (`hasValidAuth` / экран eligibility). **Для IDE 2.6.0 обязательная пара к `ide`** — см. ниже |
+| `agy` | `~/.gemini/bin/agy[.exe]` | Бинарные гейты Go-бэкенда (`hasValidAuth` / экран eligibility). **Обязательная пара к `ide`** — см. ниже |
 | `cli` | `agy[.exe]` из PATH | Экран eligibility в Antigravity CLI (x64 и arm64) |
 | `manager` | `resources/bin/language_server[.exe]` в Antigravity 2.0 | Гейт `hasValidAuth` (x64 и arm64) |
 
-### Особенность IDE 2.6.0
+Языковой сервер IDE не лежит внутри папки IDE: расширение
+`google-antigravity` скачивает `agy` при первом запуске в
+`~/.gemini/bin/agy` (Windows: `%USERPROFILE%\.gemini\bin\agy.exe`).
+Поэтому полный патч IDE — это `patch ide` **плюс** `patch agy` (или просто
+`patch` — все цели сразу); если `agy` ещё не скачан, патчер скажет запустить
+IDE один раз и повторить. На macOS патч IDE дополнительно требует явный флаг
+`--macos-disable-library-validation` (бандл под Library Validation без
+entitlement-исключения, префлайт подписи иначе останавливает патч):
+`python3 antigravity_patcher.py patch ide agy --macos-disable-library-validation`.
 
-В IDE 2.6.0 языковой сервер **больше не лежит внутри папки IDE** (в официальном
-linux-x64 пакете 2.6.0 нет ни одного `language_server`): расширение
-`google-antigravity` скачивает бинарник при первом запуске IDE в
-`%USERPROFILE%\.gemini\bin\agy.exe` (Linux/macOS: `~/.gemini/bin/agy`).
-Поэтому:
+### Проверенные версии
 
-- полный патч IDE 2.6.0 = `patch ide` **плюс** `patch agy` (или просто `patch` — все цели сразу);
-- если `agy` ещё не скачан, патчер прямо скажет: запустите IDE один раз и повторите `patch`.
-
-### IDE 2.9.0
-
-Проверено вживую 27 ноября 2026: патчер работает с IDE 2.9.0 без изменений.
-
-### IDE 2.10.0 / agy 1.5.30+ (macOS arm64)
-
-После обновления IDE до 2.10.0 на Mac (Apple Silicon) патч перестал
-применяться сразу по двум причинам:
-
-1. **IDE**: гейт в `main.js` на месте (`status` — `unpatched`), но бандл
-   теперь под Library Validation без entitlement-исключения, и префлайт
-   подписи останавливает патч. Лечится явным флагом:
-   `python3 antigravity_patcher.py patch ide agy --macos-disable-library-validation`
-2. **`agy`**: в билдах 1.5.30+ обе arm64-раскладки гейтов изменились
-   (CLI: результат сохраняется через `str`/`str`/`mov` вместо `stp`-сейвов;
-   hub: `AuthResult` переехал в `x3`, проверка — `ldrb w4,[x3,#8]`, токен
-   прикрепляется парой по `+0x60`), поэтому старые сигнатуры давали
-   `unknown` / «no gate signature matched». Добавлены новые сигнатуры
-   `CLI_GATE_ARM64_1530` и `MANAGER_GATE_ARM64_X3`; старые раскладки
-   (agy ≤ 1.5.24) по-прежнему патчатся прежними сигнатурами.
-
-Новые сигнатуры проверены 18 декабря 2026 на официальных mac-arm64 билдах
-`agy` 1.5.24 (старая раскладка), 1.5.30 и 1.6.0, 22 декабря 2026 —
-на 1.6.1 и 1.6.2, а 23 декабря 2026 — на 1.6.3: ровно одно совпадение
-каждого гейта, `status` → `patch` → `patched` → `restore` с возвратом
-исходного SHA-256 байт-в-байт. Живой прогон на Mac (Apple Silicon) с
-IDE 2.10.0 подтверждён 19 декабря 2026: патч с флагом Library Validation
-применяется, IDE работает — см. протокол в `VERIFICATION.md`.
-
-### IDE 2.10.0 / agy 1.5.30+ (Windows x64)
-
-На Windows x64 с IDE 2.10.0 и `agy` 1.6.2 патч падал с
-«no gate signature matched» для `agy` (IDE при этом уже `patched`).
-x64-раскладки гейтов уезжали в два этапа:
-
-1. **Hub-гейт в agy 1.5.30**: токен в `PersonalAuthValidator.Validate`
-   стал прикрепляться из `[rsp+disp32]` (`0x88`–`0x98` в проверенных
-   билдах) вместо `[rsp+0x70]`/`[rsp+0x78]`. Добавлена сигнатура
-   `MANAGER_GATE_X64_1530` (младший байт смещения — wildcard, он реально
-   плавает между билдами).
-2. **CLI-гейт в agy 1.5.32**: результат `IneligibilityFromResult` в
-   `handleAuthResult.func1` стал копироваться в `[rsp+0xa0]` вместо
-   `[rsp+0xa8]`. Добавлена сигнатура `CLI_GATE_X64_1532`.
-
-Сами гейты и байты патча не изменились; старые раскладки по-прежнему
-патчатся прежними сигнатурами. Новые сигнатуры проверены 22 декабря 2026
-на официальных Windows x64 билдах `agy` 1.5.29, 1.5.30, 1.5.31, 1.5.32, 1.6.0,
-1.6.1 и 1.6.2, а 23 декабря 2026 — также на 1.6.3: ровно одно совпадение каждого гейта,
-`status` → `patch` → `patched` → `restore` с возвратом исходного
-SHA-256 байт-в-байт (SHA-256 скачанного 1.6.2 совпал с бинарником из
-репорта). Живой прогон на Windows с IDE 2.10.0 и `agy` 1.6.2
-подтверждён 22 декабря 2026: `agy` патчится, IDE работает — см.
-протокол в `VERIFICATION.md`.
+Вживую подтверждены IDE 2.6.0, 2.9.0 и 2.10.0 (macOS arm64 и Windows x64,
+на Windows — с `agy` 1.6.2). Сигнатуры гейтов `agy` проверены локально на
+официальных билдах сквозным циклом `status` → `patch` → `patched` →
+`restore` с возвратом исходного SHA-256 байт-в-байт: macOS arm64 —
+1.5.24 (старая раскладка), 1.5.30, 1.6.0, 1.6.1, 1.6.2, 1.6.3 и 1.6.4;
+Windows x64 — 1.5.29, 1.5.30, 1.5.31, 1.5.32, 1.6.0, 1.6.1, 1.6.2, 1.6.3
+и 1.6.4. Раскладки гейтов менялись в agy 1.5.30 (arm64 оба гейта, x64
+hub) и 1.5.32 (x64 CLI); старые раскладки по-прежнему патчатся прежними
+сигнатурами. Живой запуск с agy новее 1.6.2 не проверялся, цель `manager`
+с новыми раскладками на реальном `language_server` — тоже; детали и хэши —
+в `VERIFICATION.md`.
 
 ## Быстрый старт
 
@@ -95,7 +52,7 @@ SHA-256 байт-в-байт (SHA-256 скачанного 1.6.2 совпал с
 ```bash
 python3 antigravity_patcher.py status          # что найдено и в каком состоянии
 python3 antigravity_patcher.py patch           # пропатчить всё найденное
-python3 antigravity_patcher.py patch ide agy   # только IDE 2.6.0 (main.js + языковой сервер)
+python3 antigravity_patcher.py patch ide agy   # только IDE (main.js + языковой сервер)
 python3 antigravity_patcher.py restore         # откатить всё из бэкапов
 ```
 
@@ -156,45 +113,10 @@ python3 antigravity_patcher.py --path-agy ~/.gemini/bin/agy patch agy
 настоящем Mac (Apple Silicon M1, IDE 2.6.0) 7 ноября 2026.
 Сама схема и код адаптированы из апстрима QNIX, где она проверена на реальном железе.
 
-## Проверка поддержки IDE 2.6.0 (факты)
-
-Проверено 2026-11-06 на официальном билде **2.6.0-5526304964083712** (linux-x64;
-пакет получен из официального CDN-набора версий, контрольная сумма пакета сверена):
-
-- `product.json`: `ideVersion = 2.6.0` (патчер читает версию именно оттуда);
-- `resources/app/out/main.js`: 12 946 363 байта,
-  SHA-256 `d84ad79f5634d3ba544a939533e75ec197240a21047e3a01b9160cfd980e04ff`;
-- гейт найден **ровно один**, смещение `0xbf13cb`:
-  `if(this._authActor.send({type:t.isGcpTos?"GCP_SIGN_IN":"SIGN_IN"}),this._cloudCodeMainService.resetIsTierGCPTos(),this._productService.isGoogleInternal){...}`;
-- остальных вхождений `isGoogleInternal` в файле 63 — это флаги продукта для UI/обновлений,
-  патч их не трогает;
-- `main.js` **нет** в `checksums` файла `product.json` — патч не триггерит проверку целостности VS Code-ядра;
-- сквозной тест на копии реального файла: `patch` → ровно одна замена (−33 байта),
-  повторный `patch` → "already patched", `restore` → SHA-256 совпал с оригиналом байт-в-байт;
-- бинарные гейты `agy` прогнаны на PE-фикстурах (гейт CLI и гейт hub/`hasValidAuth`):
-  status/patch/restore работают, сигнатура в неисполняемой секции корректно не находится.
-
-> **Исправление по итогам живого теста на macOS (Apple Silicon), IDE 2.6.0.**
-> В `agy` два независимых гейта: экран eligibility у CLI (`handleAuthResult`)
-> и валидатор `hasValidAuth`, которым пользуется IDE через `agy --hub`.
-> Первая версия патчера патчила только один из них — на ARM64 это оказался
-> CLI-гейт, а hub-валидатор оставался живым, и IDE после входа в браузере
-> показывала ту же региональную ошибку при "пропатченном" статусе.
-> Теперь цель `agy` патчит **обе** семьи гейтов, статус умеет состояние
-> `partial`, а частично пропатченный файл дообновляется без перезаписи
-> чистого бэкапа. ARM64-сигнатура hub-гейта — тот же код валидатора, что
-> апстрим верифицировал для arm64 `language_server` Менеджера; для самого
-> `agy` апстрим ARM64-вариант сознательно не поставляет, поэтому здесь он
-> помечен как выведенный по тому же коду, а не верифицированный апстримом.
-> Покрытие: `tests_multi_gate.py` (Mach-O arm64 и PE x64: полный патч,
-> restore байт-в-байт, апгрейд из partial-состояния).
-
-Подробный протокол: `VERIFICATION.md`.
-
 ## Файлы
 
 - `antigravity_patcher.py` — сам патчер (один файл, стандартная библиотека Python).
-- `VERIFICATION.md` — протокол проверки на IDE 2.6.0.
+- `VERIFICATION.md` — протоколы проверки по версиям IDE и `agy`.
 - `tests_macos.py` — тесты логики macOS-подписи (codesign замокирован).
 - `tests_multi_gate.py` — тесты двух гейтов `agy` на фикстурах Mach-O arm64 и PE x64.
 - `tests_cli.py` — регрессионные тесты разбора командной строки ("status" без цели и др.).
@@ -204,5 +126,5 @@ python3 antigravity_patcher.py --path-agy ~/.gemini/bin/agy patch agy
 
 Гейт-сигнатуры, сканирование исполняемых диапазонов и модель бэкап/откат —
 из [QNIX-Dev/eligibility-antigravity-patcher](https://github.com/QNIX-Dev/eligibility-antigravity-patcher) (MIT).
-Факт о скачивании языкового сервера IDE 2.6.0 в `~/.gemini/bin` впервые задокументирован
-в релизе v2.28.2 проекта confeden/Antigravity и подтверждён здесь по официальному пакету 2.6.0.
+Факт о скачивании языкового сервера IDE в `~/.gemini/bin` впервые задокументирован
+в релизе v2.28.2 проекта confeden/Antigravity и подтверждён здесь по официальному пакету IDE.
