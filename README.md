@@ -65,6 +65,12 @@ python3 antigravity_patcher.py --path-agy ~/.gemini/bin/agy patch agy
 
 Дополнительно: `--json` (статус в JSON), `--dry-run` (для IDE: показать, что изменится, ничего не записывая).
 
+Автообновление `agy` сносит патч. Чтобы обновляться вручную (`agy update`)
+и сразу переприменять патч, отключите его переменной
+`AGY_CLI_DISABLE_AUTO_UPDATE=true` (macOS/Linux: `export` в профиле shell,
+Windows: `setx AGY_CLI_DISABLE_AUTO_UPDATE true`; если `agy` запускает IDE,
+переменная должна быть видна ей, а не только терминалу).
+
 ## Безопасность патча
 
 - Сигнатуры ищутся регулярными выражениями по машинному коду / минифицированному JS,
