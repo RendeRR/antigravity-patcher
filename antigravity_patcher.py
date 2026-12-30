@@ -524,6 +524,21 @@ MANAGER_GATE_X64_1530 = Gate(
     b"\xc6\x40\x08\x01\x90\x90", desc="hasValidAuth=true (x64, agy 1.5.30+)",
     arch="x64")
 
+# Hub x64, agy 1.6.6 PersonalAuthValidator.Validate: same gate as the
+# 1.5.30+ layout above, but a two-byte NOP (66 90) is now inserted between
+# cmp byte[rax+8],0 and the je; the token attach is unchanged
+# (mov rdx,[rsp+0x98] ; mov [rax+0x60],rdx in the verified build). The
+# patch writes mov byte[rax+8],1 over the cmp and NOPs out the padding and
+# the je, so execution falls through to the token attach with
+# hasValidAuth=true. Verified on the official Windows x64 build of 1.6.6
+# (exactly one match; does not match 1.5.29-1.6.5, and the 1.5.30+
+# pattern above matches none of 1.6.6).
+MANAGER_GATE_X64_166 = Gate(
+    rb"\x80\x78\x08\x00\x66\x90\x74.\x48\x8b\x94\x24.\x00\x00\x00\x48\x89\x50\x60",
+    rb"\xc6\x40\x08\x01\x90\x90\x90\x90\x48\x8b\x94\x24.\x00\x00\x00\x48\x89\x50\x60",
+    b"\xc6\x40\x08\x01\x90\x90\x90\x90",
+    desc="hasValidAuth=true (x64, agy 1.6.6+)", arch="x64")
+
 # Manager 2.19.1 Linux arm64: ldrb w3,[x0,#8] ; tbz w3,#0,skip
 #   -> mov w3,#1 ; strb w3,[x0,#8]
 MANAGER_GATE_ARM64 = Gate(
@@ -551,8 +566,9 @@ MANAGER_GATE_ARM64_X3 = Gate(
     desc="hasValidAuth=true (arm64, agy 1.5.30+)", arch="arm64")
 
 MANAGER_GATE = MultiGate(MANAGER_GATE_X64, MANAGER_GATE_X64_78,
-                         MANAGER_GATE_X64_1530, MANAGER_GATE_ARM64,
-                         MANAGER_GATE_ARM64_X3, desc="hasValidAuth=true")
+                         MANAGER_GATE_X64_1530, MANAGER_GATE_X64_166,
+                         MANAGER_GATE_ARM64, MANAGER_GATE_ARM64_X3,
+                         desc="hasValidAuth=true")
 
 # The agy binary in ~/.gemini/bin is two things at once: the standalone
 # CLI (its own eligibility-screen gate, handleAuthResult) and the IDE
@@ -568,8 +584,9 @@ MANAGER_GATE = MultiGate(MANAGER_GATE_X64, MANAGER_GATE_X64_78,
 # ships its extension target as x64-only, so on agy/ARM64 this gate is
 # same-code-inferred rather than upstream-verified for agy itself.
 HUB_GATE = MultiGate(MANAGER_GATE_X64, MANAGER_GATE_X64_78,
-                     MANAGER_GATE_X64_1530, MANAGER_GATE_ARM64,
-                     MANAGER_GATE_ARM64_X3, desc="hub hasValidAuth=true")
+                     MANAGER_GATE_X64_1530, MANAGER_GATE_X64_166,
+                     MANAGER_GATE_ARM64, MANAGER_GATE_ARM64_X3,
+                     desc="hub hasValidAuth=true")
 AGY_GATES = (CLI_GATE, HUB_GATE)
 
 

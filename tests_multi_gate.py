@@ -40,6 +40,10 @@ CLI64_1532 = (b"\x48\x85\xc9\x0f\x84\xd0\x01\x00\x00\x80\x79\x08\x00\x0f\x85\xc6
 # agy 1.5.30+ x64 hub gate: token attached from [rsp+disp32] (0x98 in
 # 1.6.1/1.6.2, 0x88-0x90 in 1.5.30-1.6.0). Bytes from Windows x64 1.6.2.
 HUB64_1530 = b"\x80\x78\x08\x00\x74\x47\x48\x8b\x94\x24\x98\x00\x00\x00\x48\x89\x50\x60"
+# agy 1.6.6 x64 hub gate: same gate, but a two-byte NOP (66 90) sits
+# between cmp byte[rax+8],0 and the je. Bytes from Windows x64 1.6.6.
+HUB64_166 = (b"\x80\x78\x08\x00\x66\x90\x74\x47\x48\x8b\x94\x24\x98\x00\x00\x00"
+             b"\x48\x89\x50\x60")
 CLIARM_CTX = struct.pack("<II", 0xB5000021, 0xB4000040)
 CLIARM = (b"\x02\x20\x40\x39\x02\xaa\x05\x37\xbb\xbb\xbb\x95"
           b"\xe0\x87\x0e\xa9\xe2\x8f\x0f\xa9\xe4\x97\x10\xa9\xe6\x9f\x11\xa9")
@@ -172,10 +176,19 @@ def main():
         print("PE x64 (agy 1.5.32+ CLI / 1.5.30+ hub layouts): patch / "
               "restore / partial upgrade OK")
 
+        pe166 = os.path.join(tmp, "agy-1.6.6.exe")
+        cli_off, hub_off = build_pe(pe166, cli=CLI64_1532, hub=HUB64_166)
+        lifecycle(pe166, cli_off, hub_off,
+                  ap.CLI_GATE_X64_1532.fix, ap.MANAGER_GATE_X64_166.fix)
+        print("PE x64 (agy 1.6.6 hub layout): patch / restore / "
+              "partial upgrade OK")
+
         for label, hub, gate in (("rsp+0x70", HUB64, ap.MANAGER_GATE_X64),
                                  ("rsp+0x78", HUB64_78, ap.MANAGER_GATE_X64_78),
                                  ("rsp+disp32", HUB64_1530,
-                                  ap.MANAGER_GATE_X64_1530)):
+                                  ap.MANAGER_GATE_X64_1530),
+                                 ("rsp+disp32-nop", HUB64_166,
+                                  ap.MANAGER_GATE_X64_166)):
             mgr = os.path.join(tmp, "language_server-%s.exe" % label.replace("+", "_"))
             build_pe(mgr, hub=hub)
             manager_lifecycle(mgr, 0x200 + 0x100, gate.fix)
